@@ -1087,3 +1087,1927 @@ function LoginPage() {
     </div>
   );
 }
+// ============================================================================
+// 6. TASK CARD & DEADLINE REVISION HISTORY COMPONENT
+// ============================================================================
+
+function TaskRecordCard({
+  task,
+  users,
+  currentUser,
+  onAcknowledge,
+  onUpdateStatusAndNote,
+  showAssigneeBadge = true,
+  allowInteractiveEdit = false,
+}) {
+  const [expandedHistory, setExpandedHistory] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [selectedStatus, setSelectedStatus] = useState(task.status);
+  const [progressInput, setProgressInput] = useState(task.progressPercent);
+  const [noteInput, setNoteInput] = useState(task.assigneeNotes || '');
+  const [proposedDeadlineInput, setProposedDeadlineInput] = useState(task.proposedDeadline || '');
+  const [proposedReasonInput, setProposedReasonInput] = useState(task.proposedNote || '');
+  const [validationError, setValidationError] = useState('');
+
+  useEffect(() => {
+    setSelectedStatus(task.status);
+    setProgressInput(task.progressPercent);
+    setNoteInput(task.assigneeNotes || '');
+    setProposedDeadlineInput(task.proposedDeadline || '');
+    setProposedReasonInput(task.proposedNote || '');
+  }, [task]);
+
+  const assignedBy = users.find((u) => u.id === task.assignedById);
+  const assignedTo = users.find((u) => u.id === task.assignedToId);
+  const canInteract = allowInteractiveEdit && currentUser?.id === task.assignedToId;
+
+  const handleStatusChange = (newStatus) => {
+    setSelectedStatus(newStatus);
+    setValidationError('');
+    if (newStatus === TASK_STATUS.COMPLETED) {
+      setProgressInput(100);
+    } else if (newStatus === TASK_STATUS.NOT_YET_ATTENDED) {
+      setProgressInput(0);
+    } else if (newStatus === TASK_STATUS.IN_PROGRESS && progressInput === 0) {
+      setProgressInput(45);
+    } else if (newStatus === TASK_STATUS.PENDING && progressInput === 100) {
+      setProgressInput(50);
+    }
+  };
+
+  const handleSaveUpdate = (e) => {
+    e.preventDefault();
+    setValidationError('');
+
+    if (selectedStatus === TASK_STATUS.PENDING) {
+      if (!proposedDeadlineInput) {
+        setValidationError(
+          'A Proposed New Deadline is required whenever a task is marked Pending so the COO can follow up.'
+        );
+        return;
+      }
+      if (!proposedReasonInput.trim()) {
+        setValidationError(
+          'Please provide a clear reason/blocker note explaining the proposed deadline extension.'
+        );
+        return;
+      }
+    }
+
+    onUpdateStatusAndNote(task.id, {
+      status: selectedStatus,
+      progressPercent:
+        selectedStatus === TASK_STATUS.COMPLETED
+          ? 100
+          : selectedStatus === TASK_STATUS.NOT_YET_ATTENDED
+          ? 0
+          : Number(progressInput),
+      assigneeNotes: noteInput.trim(),
+      proposedDeadline: selectedStatus === TASK_STATUS.PENDING ? proposedDeadlineInput : '',
+      proposedNote: selectedStatus === TASK_STATUS.PENDING ? proposedReasonInput.trim() : '',
+    });
+    setIsEditing(false);
+  };
+
+  return (
+    <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs hover:border-blue-200 transition">
+      <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-3 pb-4 border-b border-slate-100">
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-mono font-bold text-blue-700 bg-blue-50 border border-blue-100 px-2 py-0.5 rounded">
+              {task.id}
+            </span>
+            <StatusBadge status={task.status} />
+
+            {task.acknowledged ? (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                <Icon name="userCheck" className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Acknowledged ({task.acknowledgedAt})</span>
+              </span>
+            ) : canInteract ? (
+              <button
+                type="button"
+                onClick={() => onAcknowledge(task.id)}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-blue-700 hover:bg-blue-800 text-white shadow-xs transition cursor-pointer"
+              >
+                <Icon name="check" className="w-3.5 h-3.5" />
+                <span>Acknowledge Task</span>
+              </button>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                <Icon name="clock" className="w-3.5 h-3.5 text-amber-600" />
+                <span>Awaiting Acknowledgment</span>
+              </span>
+            )}
+
+            {(task.status === TASK_STATUS.PENDING || task.flaggedForCOO) && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-purple-100 text-purple-800 border border-purple-300">
+                <Icon name="alertTriangle" className="w-3.5 h-3.5 text-purple-700" />
+                <span>Flagged for COO Follow-Up</span>
+              </span>
+            )}
+          </div>
+
+          <h3 className="text-base font-bold text-slate-900 leading-snug">{task.title}</h3>
+        </div>
+
+        <div className="flex sm:items-center gap-3 shrink-0 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2">
+          <Icon name="calendar" className="w-4 h-4 text-blue-700 shrink-0" />
+          <div>
+            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+              Active Deadline
+            </div>
+            <div className="text-sm font-bold text-slate-900">{task.deadline}</div>
+          </div>
+          {task.proposedDeadline && task.status === TASK_STATUS.PENDING && (
+            <div className="pl-3 border-l border-slate-200">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-purple-700">
+                Proposed New
+              </div>
+              <div className="text-sm font-bold text-purple-800">{task.proposedDeadline}</div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="py-4 grid grid-cols-1 md:grid-cols-12 gap-4">
+        <div className="md:col-span-5 space-y-2.5 text-xs">
+          <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
+              Assigned By
+            </span>
+            <span className="font-bold text-slate-900 text-sm">{assignedBy?.name || 'Unknown'}</span>
+            <span className="text-slate-600 block">
+              {assignedBy?.title} • {assignedBy?.department}
+            </span>
+          </div>
+
+          {showAssigneeBadge && (
+            <div className="p-2.5 rounded-xl bg-blue-50/50 border border-blue-100">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700 block">
+                Assigned To
+              </span>
+              <span className="font-bold text-slate-900 text-sm">{assignedTo?.name || 'Unknown'}</span>
+              <span className="text-slate-600 block">
+                {assignedTo?.title} • {assignedTo?.department}
+              </span>
+            </div>
+          )}
+        </div>
+
+        <div className="md:col-span-7 flex flex-col justify-between space-y-3">
+          <div>
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+              Issue / Task Details
+            </div>
+            <p className="text-sm text-slate-700 leading-relaxed">{task.issueDetails}</p>
+          </div>
+
+          {task.assigneeNotes && (
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+              <span className="font-bold text-slate-800">Latest Execution Log: </span>
+              <span className="text-slate-700">{task.assigneeNotes}</span>
+            </div>
+          )}
+
+          {task.status === TASK_STATUS.PENDING && task.proposedNote && (
+            <div className="p-3 rounded-xl bg-purple-50 border border-purple-200 text-xs text-purple-900">
+              <span className="font-bold">Pending Extension Justification: </span>
+              <span>{task.proposedNote}</span>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="pt-2 pb-3">
+        <StrictProgressBar
+          status={task.status}
+          percentage={task.progressPercent}
+          label={`Execution Progress (${task.status})`}
+        />
+      </div>
+
+      {canInteract && isEditing && (
+        <form
+          onSubmit={handleSaveUpdate}
+          className="mt-3 p-4 rounded-xl bg-blue-50/60 border border-blue-200 space-y-4"
+        >
+          <div className="flex items-center justify-between">
+            <h4 className="text-sm font-bold text-slate-900">Update Task Progress &amp; Status</h4>
+            <button
+              type="button"
+              onClick={() => {
+                setIsEditing(false);
+                setValidationError('');
+              }}
+              className="text-xs font-semibold text-slate-600 hover:text-slate-900"
+            >
+              Cancel
+            </button>
+          </div>
+
+          {validationError && (
+            <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-semibold flex items-start gap-2">
+              <Icon name="alertCircle" className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{validationError}</span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Progress Status</label>
+              <select
+                value={selectedStatus}
+                onChange={(e) => handleStatusChange(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-slate-900 font-medium focus:ring-2 focus:ring-blue-600"
+              >
+                {Object.values(TASK_STATUS).map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Completion Percentage ({progressInput}%)
+              </label>
+              <input
+                type="range"
+                min="0"
+                max="100"
+                step="5"
+                disabled={
+                  selectedStatus === TASK_STATUS.COMPLETED ||
+                  selectedStatus === TASK_STATUS.NOT_YET_ATTENDED
+                }
+                value={progressInput}
+                onChange={(e) => setProgressInput(Number(e.target.value))}
+                className="w-full accent-blue-700 mt-2"
+              />
+            </div>
+          </div>
+
+          {selectedStatus === TASK_STATUS.PENDING && (
+            <div className="p-3.5 rounded-xl bg-purple-50 border border-purple-200 space-y-3">
+              <div className="flex items-center gap-2 text-xs font-bold text-purple-900">
+                <Icon name="alertTriangle" className="w-4 h-4 text-purple-700" />
+                <span>
+                  Pending Escalation: Propose a New Deadline (Routes automatically to COO Follow-Up)
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-purple-900 mb-1">
+                    Proposed New Deadline *
+                  </label>
+                  <input
+                    type="date"
+                    value={proposedDeadlineInput}
+                    onChange={(e) => setProposedDeadlineInput(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border border-purple-300 bg-white text-sm text-slate-900"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-purple-900 mb-1">
+                    Reason / Blocker Details for COO Review *
+                  </label>
+                  <input
+                    type="text"
+                    value={proposedReasonInput}
+                    onChange={(e) => setProposedReasonInput(e.target.value)}
+                    placeholder="Explain blocker and why the new deadline is needed..."
+                    className="w-full px-3 py-2 rounded-lg border border-purple-300 bg-white text-sm text-slate-900"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              Execution / Issue Notes
+            </label>
+            <textarea
+              rows={2}
+              value={noteInput}
+              onChange={(e) => setNoteInput(e.target.value)}
+              placeholder="Log work accomplished, dependencies, or technical notes..."
+              className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-slate-900"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <button
+              type="submit"
+              className="px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold shadow-xs transition cursor-pointer"
+            >
+              Save Progress Update
+            </button>
+          </div>
+        </form>
+      )}
+
+      <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={() => setExpandedHistory(!expandedHistory)}
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-blue-700 transition cursor-pointer"
+        >
+          <Icon name="history" className="w-3.5 h-3.5" />
+          <span>
+            Deadline Revision History ({task.deadlineHistory?.length || 1}{' '}
+            {task.deadlineHistory?.length === 1 ? 'entry' : 'entries'})
+          </span>
+          <Icon
+            name={expandedHistory ? 'chevronUp' : 'chevronDown'}
+            className="w-3.5 h-3.5"
+          />
+        </button>
+
+        {canInteract && !isEditing && (
+          <button
+            type="button"
+            onClick={() => setIsEditing(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-blue-700 text-white text-xs font-semibold transition cursor-pointer"
+          >
+            <Icon name="refresh" className="w-3.5 h-3.5" />
+            <span>Update Status / Propose Deadline</span>
+          </button>
+        )}
+      </div>
+
+      {expandedHistory && (
+        <div className="mt-3 pt-3 border-t border-slate-100 space-y-2">
+          <div className="text-xs font-bold text-slate-800">Audit Trail &amp; Deadline Revisions</div>
+          <div className="space-y-2">
+            {(task.deadlineHistory || []).map((entry) => (
+              <div
+                key={entry.id}
+                className="p-2.5 rounded-lg bg-slate-50 border border-slate-200/80 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+              >
+                <div>
+                  <span className="font-bold text-slate-900">{entry.action}</span>{' '}
+                  <span className="text-slate-500">by {entry.actor}</span>
+                  {entry.note && <p className="text-slate-600 mt-0.5">{entry.note}</p>}
+                </div>
+                <div className="text-right shrink-0">
+                  <div className="font-mono font-semibold text-blue-800">
+                    {entry.oldDeadline ? `${entry.oldDeadline} → ${entry.newDeadline}` : `Due: ${entry.newDeadline}`}
+                  </div>
+                  <div className="text-[11px] text-slate-400">{entry.date}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ============================================================================
+// 7. PAGE 2: EXECUTIVE OVERVIEW & COMPANY REPORTS (/executive-reports)
+// ============================================================================
+
+function ExecutiveReportsPage({ tasks, users }) {
+  const totalTasks = tasks.length;
+  const completedCount = tasks.filter((t) => t.status === TASK_STATUS.COMPLETED).length;
+  const inProgressCount = tasks.filter((t) => t.status === TASK_STATUS.IN_PROGRESS).length;
+  const pendingCount = tasks.filter((t) => t.status === TASK_STATUS.PENDING).length;
+  const notAttendedCount = tasks.filter((t) => t.status === TASK_STATUS.NOT_YET_ATTENDED).length;
+
+  const pendingOrInProgressCount = pendingCount + inProgressCount;
+  const notCompletedCount = totalTasks - completedCount;
+
+  const pct = (part, whole) => (whole === 0 ? 0 : Math.round((part / whole) * 100));
+
+  const executives = users.filter(
+    (u) => u.role === ROLES.CEO || u.role === ROLES.COO || u.role === ROLES.EXECUTIVE
+  );
+
+  const executiveBreakdown = executives.map((exec) => {
+    const assignedToExec = tasks.filter((t) => t.assignedToId === exec.id);
+    const assignedByExec = tasks.filter((t) => t.assignedById === exec.id);
+
+    const execPending = assignedToExec.filter((t) => t.status === TASK_STATUS.PENDING).length;
+    const execInProgress = assignedToExec.filter((t) => t.status === TASK_STATUS.IN_PROGRESS).length;
+    const execCompleted = assignedToExec.filter((t) => t.status === TASK_STATUS.COMPLETED).length;
+    const execNotAttended = assignedToExec.filter(
+      (t) => t.status === TASK_STATUS.NOT_YET_ATTENDED
+    ).length;
+
+    const uniqueCombinedIds = new Set([
+      ...assignedToExec.map((t) => t.id),
+      ...assignedByExec.map((t) => t.id),
+    ]);
+
+    return {
+      exec,
+      assignedToCount: assignedToExec.length,
+      delegatedCount: assignedByExec.length,
+      pendingCount: execPending,
+      inProgressCount: execInProgress,
+      completedCount: execCompleted,
+      notAttendedCount: execNotAttended,
+      combinedSum: uniqueCombinedIds.size,
+      completionRate: pct(execCompleted, assignedToExec.length),
+      inProgressRate: pct(execInProgress, assignedToExec.length),
+      pendingRate: pct(execPending, assignedToExec.length),
+      notAttendedRate: pct(execNotAttended, assignedToExec.length),
+    };
+  });
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-blue-50 text-blue-700 text-xs font-bold mb-1.5">
+            <Icon name="chart" className="w-3.5 h-3.5" />
+            <span>CEO &amp; COO Governance Intelligence • /executive-reports</span>
+          </div>
+          <h1 className="text-2xl font-bold text-slate-900">
+            Executive Overview &amp; Company Accountability Reports
+          </h1>
+          <p className="text-sm text-slate-600">
+            Company-wide execution telemetry across all directorates and operational units.
+          </p>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-right shrink-0">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            Total Active Company Tasks
+          </div>
+          <div className="text-2xl font-extrabold text-blue-700 tabular-nums">{totalTasks}</div>
+        </div>
+      </div>
+
+      <ColorLegendBar />
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <section className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-5">
+          <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-4">
+            <div>
+              <span className="text-xs font-bold uppercase tracking-wider text-blue-700">
+                Report 1
+              </span>
+              <h2 className="text-lg font-bold text-slate-900">Company Status Summary</h2>
+              <p className="text-xs text-slate-600">
+                Completed vs. Pending / In Progress &amp; Unattended breakdown across Silabs
+              </p>
+            </div>
+            <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 text-xs font-bold">
+              N = {totalTasks}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200">
+              <div className="text-xs font-semibold text-emerald-800">Completed Tasks</div>
+              <div className="text-2xl font-extrabold text-emerald-700 mt-1">
+                {completedCount}{' '}
+                <span className="text-sm font-bold">({pct(completedCount, totalTasks)}%)</span>
+              </div>
+            </div>
+            <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200">
+              <div className="text-xs font-semibold text-amber-900">Pending / In Progress</div>
+              <div className="text-2xl font-extrabold text-amber-700 mt-1">
+                {pendingOrInProgressCount}{' '}
+                <span className="text-sm font-bold">
+                  ({pct(pendingOrInProgressCount, totalTasks)}%)
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-4 pt-1">
+            <StrictProgressBar
+              status={TASK_STATUS.COMPLETED}
+              percentage={pct(completedCount, totalTasks)}
+              label={`Completed (${completedCount} of ${totalTasks} tasks)`}
+            />
+            <StrictProgressBar
+              status={TASK_STATUS.IN_PROGRESS}
+              percentage={pct(inProgressCount, totalTasks)}
+              label={`In Progress (${inProgressCount} of ${totalTasks} tasks)`}
+            />
+            <StrictProgressBar
+              status={TASK_STATUS.PENDING}
+              percentage={pct(pendingCount, totalTasks)}
+              label={`Pending / Awaiting COO Follow-Up (${pendingCount} of ${totalTasks} tasks)`}
+            />
+            <StrictProgressBar
+              status={TASK_STATUS.NOT_YET_ATTENDED}
+              percentage={pct(notAttendedCount, totalTasks)}
+              label={`Not Yet Attended To (${notAttendedCount} of ${totalTasks} tasks)`}
+            />
+          </div>
+        </section>
+
+        <section className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs flex flex-col justify-between space-y-5">
+          <div>
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-4">
+              <div>
+                <span className="text-xs font-bold uppercase tracking-wider text-blue-700">
+                  Report 3
+                </span>
+                <h2 className="text-lg font-bold text-slate-900">Company Completion Ratio</h2>
+                <p className="text-xs text-slate-600">
+                  Binary organizational output: Total Completed vs. Total Not Completed
+                </p>
+              </div>
+              <span className="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-800 text-xs font-bold">
+                Target: 100%
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 mt-5">
+              <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200">
+                <div className="text-xs font-bold uppercase tracking-wider text-emerald-800">
+                  Completed
+                </div>
+                <div className="text-3xl font-extrabold text-emerald-700 mt-1">
+                  {pct(completedCount, totalTasks)}%
+                </div>
+                <div className="text-xs text-emerald-800 mt-1">
+                  {completedCount} tasks delivered
+                </div>
+              </div>
+
+              <div className="p-4 rounded-xl bg-red-50 border border-red-200">
+                <div className="text-xs font-bold uppercase tracking-wider text-red-800">
+                  Not Completed
+                </div>
+                <div className="text-3xl font-extrabold text-red-700 mt-1">
+                  {pct(notCompletedCount, totalTasks)}%
+                </div>
+                <div className="text-xs text-red-800 mt-1">
+                  {notCompletedCount} tasks outstanding
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-4 mt-6">
+              <StrictProgressBar
+                status={TASK_STATUS.COMPLETED}
+                percentage={pct(completedCount, totalTasks)}
+                label={`Completed Tasks (${completedCount}/${totalTasks})`}
+                heightClass="h-4"
+              />
+              <StrictProgressBar
+                status={TASK_STATUS.NOT_YET_ATTENDED}
+                percentage={pct(notCompletedCount, totalTasks)}
+                label={`Not Completed Tasks — In Progress, Pending & Unattended (${notCompletedCount}/${totalTasks})`}
+                heightClass="h-4"
+              />
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600">
+            <strong>Executive Governance Note:</strong> Any directorate with outstanding{' '}
+            <span className="font-semibold text-purple-700">Pending</span> tasks requires COO
+            deadline intervention before weekly executive review.
+          </div>
+        </section>
+      </div>
+
+      <section className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-4">
+          <div>
+            <span className="text-xs font-bold uppercase tracking-wider text-blue-700">Report 2</span>
+            <h2 className="text-lg font-bold text-slate-900">
+              Executive Breakdown &amp; Directorate Accountability Matrix
+            </h2>
+            <p className="text-xs text-slate-600">
+              Tasks assigned to each executive, tasks executed/delegated, Pending count, In Progress
+              count, Completed count, and combined sum altogether.
+            </p>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse min-w-[880px]">
+            <thead>
+              <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                <th className="py-3 px-4 rounded-tl-xl">Executive &amp; Directorate</th>
+                <th className="py-3 px-3 text-center">Assigned To Exec</th>
+                <th className="py-3 px-3 text-center">Delegated Out</th>
+                <th className="py-3 px-3 text-center text-purple-700">Pending</th>
+                <th className="py-3 px-3 text-center text-amber-700">In Progress</th>
+                <th className="py-3 px-3 text-center text-emerald-700">Completed</th>
+                <th className="py-3 px-3 text-center bg-blue-50/70 text-blue-900">
+                  Combined Sum
+                </th>
+                <th className="py-3 px-4 w-64 rounded-tr-xl">Execution Progress Bars</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-sm">
+              {executiveBreakdown.map((row) => (
+                <tr key={row.exec.id} className="hover:bg-slate-50/80 transition">
+                  <td className="py-4 px-4">
+                    <div className="font-bold text-slate-900">{row.exec.name}</div>
+                    <div className="text-xs text-slate-600">{row.exec.title}</div>
+                    <div className="text-[11px] text-blue-700 font-medium">
+                      {row.exec.department}
+                    </div>
+                  </td>
+
+                  <td className="py-4 px-3 text-center font-bold text-slate-800">
+                    {row.assignedToCount}
+                  </td>
+
+                  <td className="py-4 px-3 text-center font-semibold text-slate-600">
+                    {row.delegatedCount}
+                  </td>
+
+                  <td className="py-4 px-3 text-center">
+                    <span className="inline-flex items-center justify-center min-w-[28px] px-2 py-0.5 rounded-full text-xs font-bold bg-purple-50 text-purple-700 border border-purple-200">
+                      {row.pendingCount}
+                    </span>
+                  </td>
+
+                  <td className="py-4 px-3 text-center">
+                    <span className="inline-flex items-center justify-center min-w-[28px] px-2 py-0.5 rounded-full text-xs font-bold bg-yellow-50 text-yellow-800 border border-yellow-300">
+                      {row.inProgressCount}
+                    </span>
+                  </td>
+
+                  <td className="py-4 px-3 text-center">
+                    <span className="inline-flex items-center justify-center min-w-[28px] px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      {row.completedCount}
+                    </span>
+                  </td>
+
+                  <td className="py-4 px-3 text-center bg-blue-50/40">
+                    <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-lg text-xs font-extrabold bg-blue-700 text-white">
+                      {row.combinedSum}
+                    </span>
+                  </td>
+
+                  <td className="py-4 px-4 space-y-2">
+                    <StrictProgressBar
+                      status={TASK_STATUS.COMPLETED}
+                      percentage={row.completionRate}
+                      label="Completed"
+                      heightClass="h-2"
+                    />
+                    <StrictProgressBar
+                      status={TASK_STATUS.IN_PROGRESS}
+                      percentage={row.inProgressRate}
+                      label="In Progress"
+                      heightClass="h-2"
+                    />
+                    <StrictProgressBar
+                      status={TASK_STATUS.PENDING}
+                      percentage={row.pendingRate}
+                      label="Pending"
+                      heightClass="h-2"
+                    />
+                    {row.notAttendedCount > 0 && (
+                      <StrictProgressBar
+                        status={TASK_STATUS.NOT_YET_ATTENDED}
+                        percentage={row.notAttendedRate}
+                        label="Not Attended"
+                        heightClass="h-2"
+                      />
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+// ============================================================================
+// 8. PAGE 3: COO DEADLINE FOLLOW-UP PAGE (/deadline-followups)
+// ============================================================================
+
+function DeadlineFollowUpPage({ tasks, users, currentUser, onCOODecision }) {
+  const [notesByTask, setNotesByTask] = useState({});
+  const [counterDates, setCounterDates] = useState({});
+  const [feedbackToast, setFeedbackToast] = useState('');
+
+  const pendingTasks = tasks.filter(
+    (t) => t.status === TASK_STATUS.PENDING || t.flaggedForCOO
+  );
+
+  const handleAction = (task, decisionType) => {
+    const cooNote = (notesByTask[task.id] || '').trim();
+    const chosenDate =
+      decisionType === 'COUNTER'
+        ? counterDates[task.id] || task.proposedDeadline || task.deadline
+        : decisionType === 'APPROVE'
+        ? task.proposedDeadline || task.deadline
+        : task.deadline;
+
+    onCOODecision(task.id, {
+      decisionType,
+      newDeadline: chosenDate,
+      cooNote:
+        cooNote ||
+        (decisionType === 'APPROVE'
+          ? 'Proposed new deadline approved by COO; task returned to active execution.'
+          : decisionType === 'COUNTER'
+          ? `COO set revised binding deadline to ${chosenDate}.`
+          : 'Extension rejected; COO follow-up cycle repeated until blocker is resolved.'),
+      actorName: `${currentUser.name} (${currentUser.role})`,
+    });
+
+    setNotesByTask((prev) => ({ ...prev, [task.id]: '' }));
+    setFeedbackToast(
+      decisionType === 'APPROVE'
+        ? `Approved new deadline (${chosenDate}) for ${task.id} and moved status to In Progress.`
+        : decisionType === 'COUNTER'
+        ? `Set revised deadline (${chosenDate}) for ${task.id}.`
+        : `Re-cycled COO follow-up loop for ${task.id}.`
+    );
+    setTimeout(() => setFeedbackToast(''), 4500);
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-purple-50 text-purple-800 text-xs font-bold mb-1.5">
+            <Icon name="clock" className="w-3.5 h-3.5" />
+            <span>COO Escalation &amp; Accountability Loop • /deadline-followups</span>
+          </div>
+          <h1 className="text-2xl font-bold text-slate-900">
+            COO Deadline Follow-Up &amp; Extension Queue
+          </h1>
+          <p className="text-sm text-slate-600">
+            Review tasks marked <strong>Pending</strong>, evaluate proposed deadlines, and approve,
+            counter-set, or re-cycle follow-ups until resolved.
+          </p>
+        </div>
+
+        <div className="bg-purple-50 border border-purple-200 rounded-xl px-4 py-2.5 text-right shrink-0">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-purple-700">
+            Pending Follow-Ups
+          </div>
+          <div className="text-2xl font-extrabold text-purple-900">{pendingTasks.length}</div>
+        </div>
+      </div>
+
+      {feedbackToast && (
+        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-semibold flex items-center gap-2">
+          <Icon name="checkCircle" className="w-4 h-4 text-emerald-600 shrink-0" />
+          <span>{feedbackToast}</span>
+        </div>
+      )}
+
+      {pendingTasks.length === 0 ? (
+        <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center space-y-2">
+          <Icon name="checkCircle" className="w-10 h-10 text-emerald-600 mx-auto" />
+          <h3 className="text-lg font-bold text-slate-900">All Pending Escalations Resolved</h3>
+          <p className="text-sm text-slate-600 max-w-md mx-auto">
+            There are currently no tasks in Pending status awaiting COO deadline review.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-5">
+          {pendingTasks.map((task) => {
+            const assignee = users.find((u) => u.id === task.assignedToId);
+            const assigner = users.find((u) => u.id === task.assignedById);
+
+            return (
+              <div
+                key={task.id}
+                className="bg-white border border-purple-200 rounded-2xl p-6 shadow-xs space-y-5"
+              >
+                <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4 border-b border-slate-100 pb-4">
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-mono font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded">
+                        {task.id}
+                      </span>
+                      <StatusBadge status={task.status} />
+                      <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-800">
+                        Follow-Up Cycle #{(task.followUpCycleCount || 0) + 1}
+                      </span>
+                    </div>
+                    <h3 className="text-lg font-bold text-slate-900">{task.title}</h3>
+                    <p className="text-xs text-slate-600">
+                      Assignee: <strong className="text-slate-900">{assignee?.name}</strong> (
+                      {assignee?.title}) • Assigned By:{' '}
+                      <strong className="text-slate-900">{assigner?.name}</strong>
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3 bg-slate-50 border border-slate-200 rounded-xl p-3 shrink-0">
+                    <div>
+                      <div className="text-[10px] font-bold uppercase text-slate-500">
+                        Current Deadline
+                      </div>
+                      <div className="text-sm font-bold text-slate-900">{task.deadline}</div>
+                    </div>
+                    <Icon name="arrowRight" className="w-4 h-4 text-purple-600" />
+                    <div>
+                      <div className="text-[10px] font-bold uppercase text-purple-700">
+                        Proposed New Deadline
+                      </div>
+                      <div className="text-sm font-extrabold text-purple-800">
+                        {task.proposedDeadline || 'Not Specified'}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+                  <div className="lg:col-span-7 p-4 rounded-xl bg-purple-50/70 border border-purple-200 space-y-1">
+                    <div className="text-xs font-bold uppercase tracking-wider text-purple-800">
+                      Assignee&apos;s Pending Reason &amp; Proposed Extension Note
+                    </div>
+                    <p className="text-sm text-slate-800">
+                      {task.proposedNote || task.assigneeNotes || 'No detailed justification logged.'}
+                    </p>
+                  </div>
+
+                  <div className="lg:col-span-5">
+                    <StrictProgressBar
+                      status={task.status}
+                      percentage={task.progressPercent}
+                      label="Current Reported Progress"
+                    />
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+                  <div className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                    COO Follow-Up Action &amp; Resolution Loop
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+                    <div className="md:col-span-4">
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Set / Override Deadline Date
+                      </label>
+                      <input
+                        type="date"
+                        value={
+                          counterDates[task.id] !== undefined
+                            ? counterDates[task.id]
+                            : task.proposedDeadline || task.deadline
+                        }
+                        onChange={(e) =>
+                          setCounterDates((prev) => ({ ...prev, [task.id]: e.target.value }))
+                        }
+                        className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-slate-900"
+                      />
+                    </div>
+
+                    <div className="md:col-span-8">
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        COO Follow-Up Directive / Note
+                      </label>
+                      <input
+                        type="text"
+                        value={notesByTask[task.id] || ''}
+                        onChange={(e) =>
+                          setNotesByTask((prev) => ({ ...prev, [task.id]: e.target.value }))
+                        }
+                        placeholder="Enter COO directive, approval condition, or follow-up instruction..."
+                        className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-slate-900"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => handleAction(task, 'APPROVE')}
+                      className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition cursor-pointer inline-flex items-center gap-1.5"
+                    >
+                      <Icon name="checkCircle" className="w-3.5 h-3.5" />
+                      <span>
+                        Approve Proposed Deadline ({task.proposedDeadline || task.deadline}) &amp; Resume
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleAction(task, 'COUNTER')}
+                      className="px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold transition cursor-pointer inline-flex items-center gap-1.5"
+                    >
+                      <Icon name="calendar" className="w-3.5 h-3.5" />
+                      <span>Set Custom Revised Deadline</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleAction(task, 'RECYCLE')}
+                      className="px-4 py-2 rounded-lg bg-purple-700 hover:bg-purple-800 text-white text-xs font-bold transition cursor-pointer inline-flex items-center gap-1.5"
+                    >
+                      <Icon name="refresh" className="w-3.5 h-3.5" />
+                      <span>Reject &amp; Re-Cycle COO Follow-Up Loop</span>
+                    </button>
+                  </div>
+                </div>
+
+                {task.deadlineHistory?.length > 0 && (
+                  <div className="text-xs text-slate-600 space-y-1">
+                    <div className="font-bold text-slate-800">Revision Trail:</div>
+                    {task.deadlineHistory.map((h) => (
+                      <div key={h.id} className="flex flex-wrap justify-between gap-2 py-1 border-b border-slate-100 last:border-0">
+                        <span>
+                          <strong>{h.action}</strong> ({h.actor}): {h.note}
+                        </span>
+                        <span className="font-mono text-blue-800">
+                          {h.oldDeadline ? `${h.oldDeadline} → ${h.newDeadline}` : h.newDeadline} [{h.date}]
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ============================================================================
+// 9. PAGE 4: EXECUTIVE TASK DASHBOARD (/dashboard)
+// ============================================================================
+
+function ExecutiveDashboardPage({
+  tasks,
+  users,
+  currentUser,
+  onAcknowledge,
+  onUpdateStatusAndNote,
+}) {
+  const isTopLeadership = currentUser.role === ROLES.CEO || currentUser.role === ROLES.COO;
+
+  const [selectedExecId, setSelectedExecId] = useState(currentUser.id);
+  const [scopeTab, setScopeTab] = useState('ALL_MY_SCOPE');
+
+  useEffect(() => {
+    if (!isTopLeadership) {
+      setSelectedExecId(currentUser.id);
+    }
+  }, [currentUser, isTopLeadership]);
+
+  const activeSubjectId = isTopLeadership ? selectedExecId : currentUser.id;
+  const activeSubjectUser = users.find((u) => u.id === activeSubjectId) || currentUser;
+
+  const executivesList = users.filter(
+    (u) => u.role === ROLES.CEO || u.role === ROLES.COO || u.role === ROLES.EXECUTIVE
+  );
+
+  const visibleTasksForSubject = useMemo(() => {
+    return tasks.filter(
+      (t) => t.assignedToId === activeSubjectId || t.assignedById === activeSubjectId
+    );
+  }, [tasks, activeSubjectId]);
+
+  const filteredTasks = useMemo(() => {
+    if (scopeTab === 'ASSIGNED_TO') {
+      return visibleTasksForSubject.filter((t) => t.assignedToId === activeSubjectId);
+    }
+    if (scopeTab === 'ASSIGNED_BY') {
+      return visibleTasksForSubject.filter((t) => t.assignedById === activeSubjectId);
+    }
+    return visibleTasksForSubject;
+  }, [visibleTasksForSubject, scopeTab, activeSubjectId]);
+
+  const totalScoped = visibleTasksForSubject.length;
+  const countNotAttended = visibleTasksForSubject.filter(
+    (t) => t.status === TASK_STATUS.NOT_YET_ATTENDED
+  ).length;
+  const countInProgress = visibleTasksForSubject.filter(
+    (t) => t.status === TASK_STATUS.IN_PROGRESS
+  ).length;
+  const countPending = visibleTasksForSubject.filter((t) => t.status === TASK_STATUS.PENDING).length;
+  const countCompleted = visibleTasksForSubject.filter(
+    (t) => t.status === TASK_STATUS.COMPLETED
+  ).length;
+
+  const pct = (n) => (totalScoped === 0 ? 0 : Math.round((n / totalScoped) * 100));
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div>
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-blue-50 text-blue-700 text-xs font-bold mb-1.5">
+            <Icon name="dashboard" className="w-3.5 h-3.5" />
+            <span>Executive Accountability Tracker • /dashboard</span>
+          </div>
+          <h1 className="text-2xl font-bold text-slate-900">
+            {isTopLeadership
+              ? `Executive Dashboard — ${activeSubjectUser.name}`
+              : 'My Executive Task Dashboard'}
+          </h1>
+          <p className="text-sm text-slate-600">
+            {isTopLeadership
+              ? 'CEO/COO Oversight Mode: Inspect task metrics and deliverables across every executive.'
+              : 'Strict Privacy Scope: Showing only tasks assigned directly to you and tasks you delegated.'}
+          </p>
+        </div>
+
+        {isTopLeadership && (
+          <div className="bg-white border border-slate-200 rounded-xl p-3 flex items-center gap-3 shrink-0">
+            <Icon name="userCog" className="w-4 h-4 text-blue-700 shrink-0" />
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                Inspect Executive Portfolio
+              </label>
+              <select
+                value={selectedExecId}
+                onChange={(e) => setSelectedExecId(e.target.value)}
+                className="text-sm font-bold text-slate-900 bg-transparent focus:outline-none cursor-pointer"
+              >
+                {executivesList.map((ex) => (
+                  <option key={ex.id} value={ex.id}>
+                    {ex.name} — {ex.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div>
+            <h2 className="text-base font-bold text-slate-900">
+              {activeSubjectUser.name} — Personal Task Distribution
+            </h2>
+            <p className="text-xs text-slate-500">
+              {activeSubjectUser.title} • {activeSubjectUser.department}
+            </p>
+          </div>
+          <span className="text-xs font-bold px-3 py-1 rounded-full bg-blue-50 text-blue-800 border border-blue-100">
+            Total Scoped Tasks: {totalScoped}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="p-4 rounded-xl border border-red-200 bg-red-50/40 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-red-800">Not Yet Attended To</span>
+              <span className="text-lg font-extrabold text-red-700">{countNotAttended}</span>
+            </div>
+            <StrictProgressBar
+              status={TASK_STATUS.NOT_YET_ATTENDED}
+              percentage={pct(countNotAttended)}
+              label="Share of Portfolio"
+            />
+          </div>
+
+          <div className="p-4 rounded-xl border border-yellow-300 bg-yellow-50/40 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-yellow-900">In Progress</span>
+              <span className="text-lg font-extrabold text-yellow-800">{countInProgress}</span>
+            </div>
+            <StrictProgressBar
+              status={TASK_STATUS.IN_PROGRESS}
+              percentage={pct(countInProgress)}
+              label="Share of Portfolio"
+            />
+          </div>
+
+          <div className="p-4 rounded-xl border border-purple-200 bg-purple-50/40 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-purple-800">Pending (COO Loop)</span>
+              <span className="text-lg font-extrabold text-purple-700">{countPending}</span>
+            </div>
+            <StrictProgressBar
+              status={TASK_STATUS.PENDING}
+              percentage={pct(countPending)}
+              label="Share of Portfolio"
+            />
+          </div>
+
+          <div className="p-4 rounded-xl border border-emerald-200 bg-emerald-50/40 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-emerald-800">Completed</span>
+              <span className="text-lg font-extrabold text-emerald-700">{countCompleted}</span>
+            </div>
+            <StrictProgressBar
+              status={TASK_STATUS.COMPLETED}
+              percentage={pct(countCompleted)}
+              label="Share of Portfolio"
+            />
+          </div>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex p-1 rounded-xl bg-white border border-slate-200 shadow-2xs">
+          {[
+            { id: 'ALL_MY_SCOPE', label: `All Scoped Tasks (${visibleTasksForSubject.length})` },
+            {
+              id: 'ASSIGNED_TO',
+              label: `Assigned To ${activeSubjectUser.name.split(' ')[0]} (${
+                visibleTasksForSubject.filter((t) => t.assignedToId === activeSubjectId).length
+              })`,
+            },
+            {
+              id: 'ASSIGNED_BY',
+              label: `Assigned By ${activeSubjectUser.name.split(' ')[0]} (${
+                visibleTasksForSubject.filter((t) => t.assignedById === activeSubjectId).length
+              })`,
+            },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setScopeTab(tab.id)}
+              className={`px-3.5 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
+                scopeTab === tab.id
+                  ? 'bg-blue-700 text-white shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {filteredTasks.length === 0 ? (
+        <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-sm text-slate-600">
+          No tasks match this filter under {activeSubjectUser.name}&apos;s visibility scope.
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {filteredTasks.map((task) => (
+            <TaskRecordCard
+              key={task.id}
+              task={task}
+              users={users}
+              currentUser={currentUser}
+              onAcknowledge={onAcknowledge}
+              onUpdateStatusAndNote={onUpdateStatusAndNote}
+              allowInteractiveEdit={task.assignedToId === currentUser.id}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ============================================================================
+// 10. PAGE 5: ASSIGNED TASKS & STAFF WORKSPACE (/my-tasks)
+// ============================================================================
+
+function MyTasksWorkspacePage({
+  tasks,
+  users,
+  currentUser,
+  onAcknowledge,
+  onUpdateStatusAndNote,
+}) {
+  const [statusFilter, setStatusFilter] = useState('ALL');
+
+  const myTasks = useMemo(
+    () => tasks.filter((t) => t.assignedToId === currentUser.id),
+    [tasks, currentUser.id]
+  );
+
+  const displayedTasks = useMemo(() => {
+    if (statusFilter === 'ALL') return myTasks;
+    return myTasks.filter((t) => t.status === statusFilter);
+  }, [myTasks, statusFilter]);
+
+  const unacknowledgedCount = myTasks.filter((t) => !t.acknowledged).length;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-blue-50 text-blue-700 text-xs font-bold mb-1.5">
+            <Icon name="checkSquare" className="w-3.5 h-3.5" />
+            <span>Execution Workspace • /my-tasks</span>
+          </div>
+          <h1 className="text-2xl font-bold text-slate-900">My Assigned Tasks &amp; Deliverables</h1>
+          <p className="text-sm text-slate-600">
+            Acknowledge incoming assignments, update execution status, log progress notes, or
+            propose new deadlines for COO review.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-3">
+          {unacknowledgedCount > 0 && (
+            <div className="px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-bold">
+              {unacknowledgedCount} Unacknowledged {unacknowledgedCount === 1 ? 'Task' : 'Tasks'}
+            </div>
+          )}
+          <div className="bg-white border border-slate-200 rounded-xl px-4 py-2 text-right">
+            <div className="text-[10px] font-bold uppercase text-slate-500">Assigned To Me</div>
+            <div className="text-xl font-extrabold text-blue-700">{myTasks.length}</div>
+          </div>
+        </div>
+      </div>
+
+      <ColorLegendBar />
+
+      <div className="flex flex-wrap items-center gap-2">
+        {['ALL', ...Object.values(TASK_STATUS)].map((st) => {
+          const count =
+            st === 'ALL' ? myTasks.length : myTasks.filter((t) => t.status === st).length;
+          return (
+            <button
+              key={st}
+              type="button"
+              onClick={() => setStatusFilter(st)}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${
+                statusFilter === st
+                  ? 'bg-blue-700 text-white border-blue-700'
+                  : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300'
+              }`}
+            >
+              {st === 'ALL' ? 'All My Tasks' : st} ({count})
+            </button>
+          );
+        })}
+      </div>
+
+      {displayedTasks.length === 0 ? (
+        <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center space-y-2">
+          <Icon name="checkSquare" className="w-9 h-9 text-slate-400 mx-auto" />
+          <h3 className="text-base font-bold text-slate-900">No Assigned Tasks in This View</h3>
+          <p className="text-xs text-slate-500">
+            Tasks delegated to {currentUser.name} will appear here for acknowledgment and tracking.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {displayedTasks.map((task) => (
+            <TaskRecordCard
+              key={task.id}
+              task={task}
+              users={users}
+              currentUser={currentUser}
+              onAcknowledge={onAcknowledge}
+              onUpdateStatusAndNote={onUpdateStatusAndNote}
+              showAssigneeBadge={false}
+              allowInteractiveEdit={true}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ============================================================================
+// 11. PAGE 6: ASSIGN NEW TASK PAGE (/assign-task)
+// ============================================================================
+
+function AssignTaskPage({ users, currentUser, onCreateTask }) {
+  const { navigate } = useRouter();
+
+  const assignableRecipients = useMemo(
+    () => users.filter((u) => u.id !== currentUser.id),
+    [users, currentUser.id]
+  );
+
+  const [assignedToId, setAssignedToId] = useState(assignableRecipients[0]?.id || '');
+  const [title, setTitle] = useState('');
+  const [issueDetails, setIssueDetails] = useState('');
+  const [deadline, setDeadline] = useState('2026-12-23');
+  const [initialStatus, setInitialStatus] = useState(TASK_STATUS.NOT_YET_ATTENDED);
+  const [error, setError] = useState('');
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    setError('');
+
+    if (!assignedToId || !title.trim() || !issueDetails.trim() || !deadline) {
+      setError('Please complete all required fields: Assignee, Task Title, Issue Details, and Deadline.');
+      return;
+    }
+
+    onCreateTask({
+      title: title.trim(),
+      issueDetails: issueDetails.trim(),
+      assignedById: currentUser.id,
+      assignedToId,
+      deadline,
+      status: initialStatus,
+    });
+
+    navigate('/dashboard');
+  };
+
+  return (
+    <div className="max-w-3xl mx-auto space-y-6">
+      <div>
+        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-blue-50 text-blue-700 text-xs font-bold mb-1.5">
+          <Icon name="plusCircle" className="w-3.5 h-3.5" />
+          <span>Task Allocation • /assign-task</span>
+        </div>
+        <h1 className="text-2xl font-bold text-slate-900">Assign New Deliverable / Task</h1>
+        <p className="text-sm text-slate-600">
+          Delegate accountable tasks to executives or operational staff with strict deadlines.
+        </p>
+      </div>
+
+      <form
+        onSubmit={handleSubmit}
+        className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-xs space-y-5"
+      >
+        {error && (
+          <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold flex items-center gap-2">
+            <Icon name="alertCircle" className="w-4 h-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+          <div>
+            <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+              Assigned By (Auto-Filled)
+            </label>
+            <div className="px-3.5 py-2.5 rounded-xl bg-slate-100 border border-slate-200 text-sm font-semibold text-slate-800">
+              {currentUser.name} ({currentUser.role})
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+              Assign To (Executive / Staff) *
+            </label>
+            <select
+              value={assignedToId}
+              onChange={(e) => setAssignedToId(e.target.value)}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-medium text-slate-900 focus:ring-2 focus:ring-blue-600"
+            >
+              {assignableRecipients.map((recipient) => (
+                <option key={recipient.id} value={recipient.id}>
+                  {recipient.name} — {recipient.title} ({recipient.role})
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+            Task Title *
+          </label>
+          <input
+            type="text"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="e.g. Q1 2027 Infrastructure Security Audit & Compliance Report"
+            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 focus:ring-2 focus:ring-blue-600"
+          />
+        </div>
+
+        <div>
+          <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+            Issue / Task Details &amp; Acceptance Criteria *
+          </label>
+          <textarea
+            rows={4}
+            value={issueDetails}
+            onChange={(e) => setIssueDetails(e.target.value)}
+            placeholder="Specify exact deliverables, operational expectations, and verification standards..."
+            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 focus:ring-2 focus:ring-blue-600"
+          />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+          <div>
+            <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+              Target Deadline *
+            </label>
+            <input
+              type="date"
+              value={deadline}
+              onChange={(e) => setDeadline(e.target.value)}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 focus:ring-2 focus:ring-blue-600"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+              Initial Status
+            </label>
+            <select
+              value={initialStatus}
+              onChange={(e) => setInitialStatus(e.target.value)}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-medium text-slate-900 focus:ring-2 focus:ring-blue-600"
+            >
+              <option value={TASK_STATUS.NOT_YET_ATTENDED}>Not Yet Attended To (0%)</option>
+              <option value={TASK_STATUS.IN_PROGRESS}>In Progress (25%)</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-3">
+          <button
+            type="button"
+            onClick={() => navigate('/dashboard')}
+            className="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 text-xs font-bold hover:bg-slate-50 transition cursor-pointer"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className="px-5 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold shadow-xs transition inline-flex items-center gap-2 cursor-pointer"
+          >
+            <Icon name="send" className="w-3.5 h-3.5" />
+            <span>Assign Task &amp; Notify Assignee</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+// ============================================================================
+// 12. PROTECTED LAYOUT & SIDEBAR NAVIGATION SHELL
+// ============================================================================
+
+function AppShell({ tasks, children, onResetDemo }) {
+  const { currentUser, logout } = useAuth();
+  const { currentPath, navigate, accessBanner, setAccessBanner } = useRouter();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const pendingFollowUpCount = tasks.filter(
+    (t) => t.status === TASK_STATUS.PENDING || t.flaggedForCOO
+  ).length;
+
+  const myUnacknowledgedCount = tasks.filter(
+    (t) => t.assignedToId === currentUser.id && !t.acknowledged
+  ).length;
+
+  const navItems = useMemo(() => {
+    const allItems = [
+      {
+        path: '/executive-reports',
+        label: 'Company Reports',
+        iconName: 'chart',
+        roles: [ROLES.CEO, ROLES.COO],
+      },
+      {
+        path: '/deadline-followups',
+        label: 'COO Follow-Ups',
+        iconName: 'clock',
+        roles: [ROLES.CEO, ROLES.COO],
+        badge: pendingFollowUpCount > 0 ? pendingFollowUpCount : null,
+        badgeColor: 'bg-purple-600 text-white',
+      },
+      {
+        path: '/dashboard',
+        label: 'Executive Dashboard',
+        iconName: 'dashboard',
+        roles: [ROLES.CEO, ROLES.COO, ROLES.EXECUTIVE],
+      },
+      {
+        path: '/my-tasks',
+        label: 'My Assigned Tasks',
+        iconName: 'checkSquare',
+        roles: [ROLES.CEO, ROLES.COO, ROLES.EXECUTIVE, ROLES.STAFF],
+        badge: myUnacknowledgedCount > 0 ? myUnacknowledgedCount : null,
+        badgeColor: 'bg-blue-600 text-white',
+      },
+      {
+        path: '/assign-task',
+        label: 'Assign New Task',
+        iconName: 'plusCircle',
+        roles: [ROLES.CEO, ROLES.COO, ROLES.EXECUTIVE],
+      },
+    ];
+
+    return allItems.filter((item) => item.roles.includes(currentUser.role));
+  }, [currentUser.role, pendingFollowUpCount, myUnacknowledgedCount]);
+
+  const handleNav = (path) => {
+    setMobileMenuOpen(false);
+    navigate(path);
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 flex">
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 bg-slate-900/50 z-30 lg:hidden"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
+
+      <aside
+        className={`fixed lg:static inset-y-0 left-0 z-40 w-68 bg-white border-r border-slate-200 flex flex-col justify-between transition-transform duration-200 ease-in-out ${
+          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+        }`}
+      >
+        <div>
+          <div className="h-16 px-5 border-b border-slate-200 flex items-center justify-between">
+            <SilabsLogo />
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(false)}
+              className="lg:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
+            >
+              <Icon name="x" className="w-5 h-5" />
+            </button>
+          </div>
+
+          <div className="px-4 pt-4 pb-2">
+            <div className="px-3 py-2 rounded-xl bg-blue-50/80 border border-blue-100">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-blue-700">
+                Active Access Tier
+              </div>
+              <div className="text-xs font-bold text-slate-900 mt-0.5">{currentUser.role}</div>
+            </div>
+          </div>
+
+          <nav className="px-3 py-3 space-y-1">
+            {navItems.map((item) => {
+              const isActive = currentPath === item.path;
+              return (
+                <button
+                  key={item.path}
+                  type="button"
+                  onClick={() => handleNav(item.path)}
+                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer ${
+                    isActive
+                      ? 'bg-blue-700 text-white shadow-xs'
+                      : 'text-slate-700 hover:bg-blue-50/70 hover:text-blue-800'
+                  }`}
+                >
+                  <span className="flex items-center gap-3">
+                    <Icon
+                      name={item.iconName}
+                      className={`w-4 h-4 ${isActive ? 'text-white' : 'text-slate-500'}`}
+                    />
+                    <span>{item.label}</span>
+                  </span>
+                  {item.badge !== null && (
+                    <span
+                      className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                        isActive ? 'bg-white text-blue-800' : item.badgeColor
+                      }`}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="p-4 border-t border-slate-200 space-y-2.5">
+          <button
+            type="button"
+            onClick={onResetDemo}
+            className="w-full py-2 px-3 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-100 transition flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <Icon name="refresh" className="w-3.5 h-3.5" />
+            <span>Reset Sample Data</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              logout();
+              navigate('/login');
+            }}
+            className="w-full py-2.5 px-3 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <Icon name="logout" className="w-4 h-4" />
+            <span>Sign Out</span>
+          </button>
+        </div>
+      </aside>
+
+      <div className="flex-1 flex flex-col min-w-0">
+        <header className="h-16 bg-white border-b border-slate-200 px-4 sm:px-8 flex items-center justify-between gap-4 sticky top-0 z-20">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              className="lg:hidden p-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50"
+              aria-label="Open navigation"
+            >
+              <Icon name="menu" className="w-5 h-5" />
+            </button>
+
+            <div className="hidden sm:flex items-center gap-2 text-xs font-mono bg-slate-100 border border-slate-200 px-3 py-1 rounded-lg text-slate-600">
+              <span className="w-2 h-2 rounded-full bg-emerald-500" />
+              <span>silabs.com.ng{currentPath}</span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3 sm:gap-4">
+            <div className="text-right">
+              <div className="text-sm font-bold text-slate-900 leading-tight">
+                {currentUser.name}
+              </div>
+              <div className="text-[11px] font-medium text-slate-500">
+                {currentUser.title} • {currentUser.department}
+              </div>
+            </div>
+
+            <div className="w-9 h-9 rounded-full bg-blue-700 text-white font-bold text-xs flex items-center justify-center shrink-0">
+              {currentUser.name
+                .split(' ')
+                .map((n) => n[0])
+                .slice(0, 2)
+                .join('')}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                logout();
+                navigate('/login');
+              }}
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-red-50 hover:text-red-700 hover:border-red-200 transition cursor-pointer"
+            >
+              <Icon name="logout" className="w-3.5 h-3.5" />
+              <span>Logout</span>
+            </button>
+          </div>
+        </header>
+
+        <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-8 py-6 sm:py-8">
+          {accessBanner && (
+            <div className="mb-6 bg-amber-50 border border-amber-300 text-amber-900 px-4 py-3 rounded-xl flex items-center justify-between gap-3 text-xs font-semibold">
+              <div className="flex items-center gap-2">
+                <Icon name="shield" className="w-4 h-4 text-amber-700 shrink-0" />
+                <span>{accessBanner}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAccessBanner('')}
+                className="text-amber-700 hover:text-amber-900"
+              >
+                <Icon name="x" className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
+          {children}
+        </main>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// 13. MAIN APPLICATION ROOT & STATE ORCHESTRATOR
+// ============================================================================
+
+function AuthenticatedRouterView() {
+  const { currentUser, users } = useAuth();
+  const { currentPath } = useRouter();
+  const [tasks, setTasks] = useState(() => taskService.getInitialTasks());
+
+  const updateAndPersistTasks = (updater) => {
+    setTasks((prev) => {
+      const next = typeof updater === 'function' ? updater(prev) : updater;
+      taskService.saveTasks(next);
+      return next;
+    });
+  };
+
+  const handleAcknowledgeTask = (taskId) => {
+    const timestamp = formatNow();
+    updateAndPersistTasks((prev) =>
+      prev.map((t) =>
+        t.id === taskId
+          ? {
+              ...t,
+              acknowledged: true,
+              acknowledgedAt: timestamp,
+            }
+          : t
+      )
+    );
+  };
+
+  const handleUpdateStatusAndNote = (taskId, payload) => {
+    const timestamp = formatNow();
+    updateAndPersistTasks((prev) =>
+      prev.map((t) => {
+        if (t.id !== taskId) return t;
+        const isPending = payload.status === TASK_STATUS.PENDING;
+        const newHistoryEntries = [...(t.deadlineHistory || [])];
+
+        if (isPending && payload.proposedDeadline) {
+          newHistoryEntries.push({
+            id: `hist-${Date.now()}`,
+            date: timestamp,
+            action: 'New Deadline Proposed by Assignee',
+            actor: `${currentUser.name} (${currentUser.title})`,
+            oldDeadline: t.deadline,
+            newDeadline: payload.proposedDeadline,
+            note: payload.proposedNote,
+          });
+        }
+
+        return {
+          ...t,
+          status: payload.status,
+          progressPercent: payload.progressPercent,
+          assigneeNotes: payload.assigneeNotes,
+          flaggedForCOO: isPending ? true : false,
+          proposedDeadline: isPending ? payload.proposedDeadline : '',
+          proposedNote: isPending ? payload.proposedNote : '',
+          deadlineHistory: newHistoryEntries,
+        };
+      })
+    );
+  };
+
+  const handleCOODecision = (taskId, { decisionType, newDeadline, cooNote, actorName }) => {
+    const timestamp = formatNow();
+    updateAndPersistTasks((prev) =>
+      prev.map((t) => {
+        if (t.id !== taskId) return t;
+
+        if (decisionType === 'APPROVE' || decisionType === 'COUNTER') {
+          return {
+            ...t,
+            deadline: newDeadline,
+            status: TASK_STATUS.IN_PROGRESS,
+            flaggedForCOO: false,
+            proposedDeadline: '',
+            proposedNote: '',
+            followUpCycleCount: (t.followUpCycleCount || 0) + 1,
+            deadlineHistory: [
+              ...(t.deadlineHistory || []),
+              {
+                id: `hist-${Date.now()}`,
+                date: timestamp,
+                action:
+                  decisionType === 'APPROVE'
+                    ? `COO Approved New Deadline (Cycle #${(t.followUpCycleCount || 0) + 1})`
+                    : `COO Set Revised Deadline (Cycle #${(t.followUpCycleCount || 0) + 1})`,
+                actor: actorName,
+                oldDeadline: t.deadline,
+                newDeadline,
+                note: cooNote,
+              },
+            ],
+          };
+        }
+
+        return {
+          ...t,
+          status: TASK_STATUS.PENDING,
+          flaggedForCOO: true,
+          followUpCycleCount: (t.followUpCycleCount || 0) + 1,
+          deadlineHistory: [
+            ...(t.deadlineHistory || []),
+            {
+              id: `hist-${Date.now()}`,
+              date: timestamp,
+              action: `COO Rejected Extension & Re-Cycled Follow-Up (Cycle #${
+                (t.followUpCycleCount || 0) + 1
+              })`,
+              actor: actorName,
+              oldDeadline: t.deadline,
+              newDeadline: t.deadline,
+              note: cooNote,
+            },
+          ],
+        };
+      })
+    );
+  };
+
+  const handleCreateTask = ({ title, issueDetails, assignedById, assignedToId, deadline, status }) => {
+    const timestamp = formatNow();
+    const newTask = {
+      id: `TSK-2026-${String(tasks.length + 1).padStart(3, '0')}`,
+      title,
+      issueDetails,
+      assignedById,
+      assignedToId,
+      deadline,
+      status,
+      progressPercent: status === TASK_STATUS.IN_PROGRESS ? 25 : 0,
+      acknowledged: false,
+      acknowledgedAt: null,
+      createdAt: timestamp,
+      flaggedForCOO: false,
+      proposedDeadline: '',
+      proposedNote: '',
+      followUpCycleCount: 0,
+      assigneeNotes: '',
+      deadlineHistory: [
+        {
+          id: `hist-${Date.now()}`,
+          date: timestamp,
+          action: 'Initial Assignment',
+          actor: `${currentUser.name} (${currentUser.title})`,
+          oldDeadline: null,
+          newDeadline: deadline,
+          note: 'Assigned via Silabs Task & Accountability Portal.',
+        },
+      ],
+    };
+
+    updateAndPersistTasks((prev) => [newTask, ...prev]);
+  };
+
+  const handleResetDemo = () => {
+    const reset = taskService.resetDemoData();
+    setTasks(reset);
+  };
+
+  if (!currentUser) {
+    return <LoginPage />;
+  }
+
+  const renderPage = () => {
+    switch (currentPath) {
+      case '/executive-reports':
+        if (currentUser.role !== ROLES.CEO && currentUser.role !== ROLES.COO) return null;
+        return <ExecutiveReportsPage tasks={tasks} users={users} />;
+
+      case '/deadline-followups':
+        if (currentUser.role !== ROLES.CEO && currentUser.role !== ROLES.COO) return null;
+        return (
+          <DeadlineFollowUpPage
+            tasks={tasks}
+            users={users}
+            currentUser={currentUser}
+            onCOODecision={handleCOODecision}
+          />
+        );
+
+      case '/dashboard':
+        if (
+          currentUser.role !== ROLES.CEO &&
+          currentUser.role !== ROLES.COO &&
+          currentUser.role !== ROLES.EXECUTIVE
+        ) {
+          return null;
+        }
+        return (
+          <ExecutiveDashboardPage
+            tasks={tasks}
+            users={users}
+            currentUser={currentUser}
+            onAcknowledge={handleAcknowledgeTask}
+            onUpdateStatusAndNote={handleUpdateStatusAndNote}
+          />
+        );
+
+      case '/assign-task':
+        if (
+          currentUser.role !== ROLES.CEO &&
+          currentUser.role !== ROLES.COO &&
+          currentUser.role !== ROLES.EXECUTIVE
+        ) {
+          return null;
+        }
+        return (
+          <AssignTaskPage
+            users={users}
+            currentUser={currentUser}
+            onCreateTask={handleCreateTask}
+          />
+        );
+
+      case '/my-tasks':
+      default:
+        return (
+          <MyTasksWorkspacePage
+            tasks={tasks}
+            users={users}
+            currentUser={currentUser}
+            onAcknowledge={handleAcknowledgeTask}
+            onUpdateStatusAndNote={handleUpdateStatusAndNote}
+          />
+        );
+    }
+  };
+
+  return (
+    <AppShell tasks={tasks} onResetDemo={handleResetDemo}>
+      {renderPage()}
+    </AppShell>
+  );
+}
+
+function App() {
+  return (
+    <AuthProvider>
+      <RouterProvider>
+        <AuthenticatedRouterView />
+      </RouterProvider>
+    </AuthProvider>
+  );
+}
+
+const root = ReactDOM.createRoot(document.getElementById('root'));
+root.render(<App />);
